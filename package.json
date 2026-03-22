@@ -14,10 +14,17 @@
   "contributes": {
     "commands": [
       {
-        "command": "git-annotate.helloWorld",
-        "title": "Hello World"
+        "command": "git-annotate.toggleBlame",
+        "title": "Git Annotate: Toggle Blame"
       }
-    ]
+    ],
+    "menus": {
+      "editor/lineNumber/context": [
+        {
+          "command": "git-annotate.toggleBlame"
+        }
+      ]
+    }
   },
   "scripts": {
     "vscode:prepublish": "pnpm run compile",
