@@ -69,7 +69,22 @@ export function activate(context: vscode.ExtensionContext) {
 		}, 300);
 	});
 
-	context.subscriptions.push(toggleCommand, onChange, decorator);
+	const onEditorChange = vscode.window.onDidChangeActiveTextEditor(async (editor) => {
+		if (!editor) {
+			return;
+		}
+		if (!decorator.isActive(editor.document.uri.fsPath)) {
+			return;
+		}
+
+		try {
+			await refreshBlameFromBuffer(editor);
+		} catch {
+			decorator.clear(editor);
+		}
+	});
+
+	context.subscriptions.push(toggleCommand, onChange, onEditorChange, decorator);
 }
 
 export function deactivate() {}
