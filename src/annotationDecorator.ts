@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { BlameInfo } from './gitBlame';
+import { computeHeatmapColors } from './heatmap';
 
-const ANNOTATION_WIDTH = 22; // characters
+const ANNOTATION_WIDTH = 18;
 const AUTHOR_MAX_LENGTH = 17;
 
 function formatAnnotation(blame: BlameInfo): string {
@@ -13,7 +14,7 @@ function formatAnnotation(blame: BlameInfo): string {
 }
 
 export class AnnotationDecorator {
-    private decorationType: vscode.TextEditorDecorationType | undefined;
+    private decorationTypes: vscode.TextEditorDecorationType[] = [];
     private activeFiles = new Set<string>();
 
     toggle(editor: vscode.TextEditor, blameData: BlameInfo[]): void {
@@ -33,39 +34,59 @@ export class AnnotationDecorator {
     private apply(editor: vscode.TextEditor, blameData: BlameInfo[]): void {
         this.clear(editor);
 
-        this.decorationType = vscode.window.createTextEditorDecorationType({
-            isWholeLine: true,
-            before: {
-                margin: '0 1.5em 0 0',
-                width: `${ANNOTATION_WIDTH}em`,
-                color: new vscode.ThemeColor('editorLineNumber.foreground'),
-                fontStyle: 'italic',
-            },
-        });
+        const heatmapColors = computeHeatmapColors(blameData);
 
-        const decorations: vscode.DecorationOptions[] = blameData.map((blame) => ({
-            range: new vscode.Range(blame.lineNumber - 1, 0, blame.lineNumber - 1, 0),
-            renderOptions: {
+        const groups = new Map<string, BlameInfo[]>();
+        for (const blame of blameData) {
+            const color = heatmapColors.get(blame.commitHash)!;
+            if (!groups.has(color.hex)) {
+                groups.set(color.hex, []);
+            }
+            groups.get(color.hex)!.push(blame);
+        }
+
+        for (const [hex, entries] of groups) {
+            const decorationType = vscode.window.createTextEditorDecorationType({
+                isWholeLine: true,
                 before: {
-                    contentText: formatAnnotation(blame),
+                    margin: '0 1.5em 0 0',
+                    width: `${ANNOTATION_WIDTH}em`,
+                    color: new vscode.ThemeColor('editorLineNumber.foreground'),
+                    fontStyle: 'bold',
+                    backgroundColor: hex,
+                    // textDecoration: `none; border-right: 3em solid ${hex}`,
                 },
-            },
-        }));
+            });
 
-        editor.setDecorations(this.decorationType, decorations);
+            const decorations: vscode.DecorationOptions[] = entries.map((blame) => ({
+                range: new vscode.Range(blame.lineNumber - 1, 0, blame.lineNumber - 1, 0),
+                renderOptions: {
+                    before: {
+                        contentText: formatAnnotation(blame),
+                    },
+                },
+            }));
+
+            editor.setDecorations(decorationType, decorations);
+            this.decorationTypes.push(decorationType);
+        }
+
         this.activeFiles.add(editor.document.uri.fsPath);
     }
 
     clear(editor: vscode.TextEditor): void {
-        if (this.decorationType) {
-            editor.setDecorations(this.decorationType, []);
-            this.decorationType.dispose();
-            this.decorationType = undefined;
+        for (const decorationType of this.decorationTypes) {
+            editor.setDecorations(decorationType, []);
+            decorationType.dispose();
         }
+        this.decorationTypes = [];
         this.activeFiles.delete(editor.document.uri.fsPath);
     }
 
     dispose(): void {
-        this.decorationType?.dispose();
+        for (const decorationType of this.decorationTypes) {
+            decorationType.dispose();
+        }
+        this.decorationTypes = [];
     }
 }
