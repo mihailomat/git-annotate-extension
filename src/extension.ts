@@ -36,6 +36,11 @@ export function activate(context: vscode.ExtensionContext) {
 			return;
 		}
 
+		if (editor.document.uri.scheme !== 'file') {
+			vscode.window.showWarningMessage('Git Annotate: Only available for files on disk');
+			return;
+		}
+
 		if (decorator.isActive(editor.document.uri.fsPath)) {
 			decorator.clear(editor);
 			return;
@@ -49,7 +54,6 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	});
 
-	// Re-run blame from buffer content on every edit (debounced)
 	const onChange = vscode.workspace.onDidChangeTextDocument((event) => {
 		const editor = vscode.window.activeTextEditor;
 		if (!editor || editor.document !== event.document) {
@@ -64,7 +68,7 @@ export function activate(context: vscode.ExtensionContext) {
 			try {
 				await refreshBlameFromBuffer(editor);
 			} catch {
-				// Silently ignore — blame may fail mid-edit
+				// Silently ignore
 			}
 		}, 300);
 	});
