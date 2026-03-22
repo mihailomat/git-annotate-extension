@@ -13,6 +13,19 @@ function formatAnnotation(blame: BlameInfo): string {
     return `${date} ${author}`;
 }
 
+function buildHoverMessage(blame: BlameInfo): vscode.MarkdownString {
+    const date = new Date(blame.authorTime * 1000).toLocaleString();
+    const shortHash = blame.commitHash.substring(0, 8);
+
+    const md = new vscode.MarkdownString();
+    md.appendMarkdown(`**Commit:** \`${shortHash}\`\n\n`);
+    md.appendMarkdown(`**Author:** ${blame.author} ${blame.authorMail}\n\n`);
+    md.appendMarkdown(`**Date:** ${date}\n\n`);
+    md.appendMarkdown(`---\n\n`);
+    md.appendMarkdown(blame.summary);
+    return md;
+}
+
 export class AnnotationDecorator {
     private decorationTypes: vscode.TextEditorDecorationType[] = [];
     private activeFiles = new Set<string>();
@@ -60,6 +73,7 @@ export class AnnotationDecorator {
 
             const decorations: vscode.DecorationOptions[] = entries.map((blame) => ({
                 range: new vscode.Range(blame.lineNumber - 1, 0, blame.lineNumber - 1, 0),
+                hoverMessage: buildHoverMessage(blame),
                 renderOptions: {
                     before: {
                         contentText: formatAnnotation(blame),
