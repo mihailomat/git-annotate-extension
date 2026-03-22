@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import { promisify } from 'util';
 
 const execFileAsync = promisify(execFile);
@@ -15,6 +15,35 @@ export interface BlameInfo {
 export async function getBlameForFile(filePath: string, repoRoot: string): Promise<BlameInfo[]> {
     const { stdout: rawBlameOutput } = await execFileAsync('git', ['blame', '--porcelain', '--', filePath], { cwd: repoRoot });
     return parsePorcelainOutput(rawBlameOutput);
+}
+
+/**
+ * Runs git blame using the provided buffer content instead of the file on disk.
+ * Uses `--contents -` to read from stdin. Git determines which lines are
+ * committed (real blame) vs uncommitted (hash 000...) — matching VS Code's
+ * gutter indicators exactly.
+ */
+export function getBlameForBuffer(filePath: string, repoRoot: string, bufferContent: string): Promise<BlameInfo[]> {
+    return new Promise((resolve, reject) => {
+        const proc = spawn('git', ['blame', '--porcelain', '--contents', '-', '--', filePath], { cwd: repoRoot });
+
+        let stdout = '';
+        let stderr = '';
+
+        proc.stdout.on('data', (data: Buffer) => { stdout += data.toString(); });
+        proc.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
+
+        proc.on('close', (code) => {
+            if (code !== 0) {
+                reject(new Error(`git blame failed: ${stderr}`));
+            } else {
+                resolve(parsePorcelainOutput(stdout));
+            }
+        });
+
+        proc.stdin.write(bufferContent);
+        proc.stdin.end();
+    });
 }
 
 function parsePorcelainOutput(output: string): BlameInfo[] {
